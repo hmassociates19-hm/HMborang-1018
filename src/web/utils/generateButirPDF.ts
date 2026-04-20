@@ -1,8 +1,12 @@
+/**
+ * generateButirPDF.ts
+ * Butir Peribadi Pemohon / Responden
+ */
 import { jsPDF } from "jspdf";
+import { PW, PH, ML, MR, MT, MB, CW, RX, FS, LH, LP, setF, tw, ul } from "./pdfBase";
 
 export interface ButirData {
   id?: number;
-  // Pemohon
   nama_pemohon: string;
   kp_pemohon: string;
   alamat_pemohon: string;
@@ -10,7 +14,6 @@ export interface ButirData {
   hp_pemohon?: string;
   nama_peguam_pemohon?: string;
   alamat_peguam_pemohon?: string;
-  // Responden
   nama_responden: string;
   kp_responden: string;
   alamat_responden: string;
@@ -20,148 +23,101 @@ export interface ButirData {
   alamat_peguam_responden?: string;
 }
 
-// A4 dimensions mm
-const A4_W = 210;
+// Column layout
+const LABEL_W = 45;    // label column width mm
+const COLON_X = ML + LABEL_W;
+const VALUE_X = COLON_X + 6;
+const VALUE_W = RX - VALUE_X;
+const ROW_H = 9;       // row height mm
 
-// Margins — match original: left 25, right 20, top 25
-const MARGIN_LEFT = 25;
-const MARGIN_RIGHT = 20;
-const MARGIN_TOP = 30;
-const CONTENT_W = A4_W - MARGIN_LEFT - MARGIN_RIGHT; // 165mm
-
-// Label column width (fixed)
-const LABEL_W = 42;
-// Colon position
-const COLON_X = MARGIN_LEFT + LABEL_W;
-// Value start
-const VALUE_X = COLON_X + 5;
-const VALUE_W = A4_W - MARGIN_RIGHT - VALUE_X;
-
-const LINE_H = 9; // mm between rows — generous spacing like original
-
-function row(
-  doc: jsPDF,
-  label: string,
-  value: string,
-  y: number,
-  extraLines?: string[] // for wrapped value continuation
-): number {
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(11.5);
-
-  // Label
-  doc.text(label, MARGIN_LEFT, y);
-  // Colon
+function row(doc: jsPDF, label: string, value: string, y: number): number {
+  setF(doc, false, false);
+  doc.text(label, ML, y);
   doc.text(":", COLON_X, y);
-
-  // Value — wrap if needed
-  if (value) {
-    const lines = doc.splitTextToSize(value, VALUE_W);
+  if (value && value.trim().length > 0) {
+    const lines: string[] = doc.splitTextToSize(value, VALUE_W);
     doc.text(lines[0], VALUE_X, y);
-    if (lines.length > 1) {
-      for (let i = 1; i < lines.length; i++) {
-        y += LINE_H * 0.85;
-        doc.text(lines[i], VALUE_X, y);
-      }
+    for (let i = 1; i < lines.length; i++) {
+      y += ROW_H * 0.8;
+      doc.text(lines[i], VALUE_X, y);
     }
   }
+  return y + ROW_H;
+}
 
-  // Extra label lines (like "PEGUAM" under "ALAMAT")
-  if (extraLines) {
-    for (const ex of extraLines) {
-      y += LINE_H * 0.85;
-      doc.text(ex, MARGIN_LEFT, y);
+function rowTwoLine(doc: jsPDF, label1: string, label2: string, value: string, y: number): number {
+  // Label wraps to second line: "ALAMAT" then "PEGUAM" below
+  setF(doc, false, false);
+  doc.text(label1, ML, y);
+  doc.text(":", COLON_X, y);
+  if (value && value.trim().length > 0) {
+    const lines: string[] = doc.splitTextToSize(value, VALUE_W);
+    doc.text(lines[0], VALUE_X, y);
+    y += ROW_H * 0.8;
+    doc.text(label2, ML, y);
+    for (let i = 1; i < lines.length; i++) {
+      doc.text(lines[i], VALUE_X, y);
+      if (i < lines.length - 1) y += ROW_H * 0.8;
     }
+  } else {
+    y += ROW_H * 0.8;
+    doc.text(label2, ML, y);
   }
-
-  return y + LINE_H;
+  return y + ROW_H;
 }
 
 function printSection(
   doc: jsPDF,
   title: string,
-  data: {
-    nama: string;
-    kp: string;
-    alamat: string;
-    pekerjaan: string;
-    hp: string;
-    nama_peguam: string;
-    alamat_peguam: string;
+  d: {
+    nama: string; kp: string; alamat: string;
+    pekerjaan: string; hp: string;
+    nama_peguam: string; alamat_peguam: string;
   },
-  startY: number
+  y: number
 ): number {
-  let y = startY;
-
-  // Title — bold, underline, centered
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(11.5);
-  const titleW = doc.getTextWidth(title);
-  const titleX = A4_W / 2 - titleW / 2;
-  doc.text(title, A4_W / 2, y, { align: "center" });
-  // Manual underline
+  // Title — bold, centered, underlined
+  setF(doc, true, false);
+  const titleW = tw(doc, title);
+  const titleX = PW / 2 - titleW / 2;
+  doc.text(title, PW / 2, y, { align: "center" });
   doc.setLineWidth(0.4);
   doc.line(titleX, y + 1, titleX + titleW, y + 1);
-  y += LINE_H * 1.8;
+  y += ROW_H * 1.8;
 
-  doc.setFont("helvetica", "normal");
+  setF(doc, false, false);
+  y = row(doc, "NAMA", d.nama, y);
+  y = row(doc, "NO. K/P", d.kp, y);
 
-  y = row(doc, "NAMA", data.nama, y);
-  y = row(doc, "NO. K/P", data.kp, y);
-
-  // ALAMAT — can be multi-line, no extra sub-label
+  // ALAMAT — can be multi-line
   {
-    doc.text("ALAMAT", MARGIN_LEFT, y);
+    doc.text("ALAMAT", ML, y);
     doc.text(":", COLON_X, y);
-    if (data.alamat) {
-      const lines = doc.splitTextToSize(data.alamat, VALUE_W);
+    if (d.alamat && d.alamat.trim().length > 0) {
+      const lines: string[] = doc.splitTextToSize(d.alamat, VALUE_W);
       doc.text(lines[0], VALUE_X, y);
       for (let i = 1; i < lines.length; i++) {
-        y += LINE_H * 0.85;
+        y += ROW_H * 0.8;
         doc.text(lines[i], VALUE_X, y);
       }
     }
-    y += LINE_H;
+    y += ROW_H;
   }
 
-  y = row(doc, "PEKERJAAN", data.pekerjaan, y);
-  y = row(doc, "NO. H/P", data.hp, y);
-  y = row(doc, "NAMA PEGUAM", data.nama_peguam, y);
-
-  // ALAMAT PEGUAM — label wraps to next line "PEGUAM"
-  {
-    doc.text("ALAMAT", MARGIN_LEFT, y);
-    doc.text(":", COLON_X, y);
-    if (data.alamat_peguam) {
-      const lines = doc.splitTextToSize(data.alamat_peguam, VALUE_W);
-      doc.text(lines[0], VALUE_X, y);
-      y += LINE_H * 0.85;
-      // "PEGUAM" sub-label on next line (matches original layout)
-      doc.text("PEGUAM", MARGIN_LEFT, y);
-      for (let i = 1; i < lines.length; i++) {
-        doc.text(lines[i], VALUE_X, y);
-        y += LINE_H * 0.85;
-      }
-    } else {
-      y += LINE_H * 0.85;
-      doc.text("PEGUAM", MARGIN_LEFT, y);
-    }
-    y += LINE_H;
-  }
+  y = row(doc, "PEKERJAAN", d.pekerjaan, y);
+  y = row(doc, "NO. H/P", d.hp, y);
+  y = row(doc, "NAMA PEGUAM", d.nama_peguam, y);
+  y = rowTwoLine(doc, "ALAMAT", "PEGUAM", d.alamat_peguam, y);
 
   return y;
 }
 
 export function generateButirPDF(data: ButirData): void {
-  const doc = new jsPDF({
-    orientation: "portrait",
-    unit: "mm",
-    format: "a4",
-  });
+  const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+  setF(doc, false, false);
 
-  let y = MARGIN_TOP;
+  let y = MT + 8;
 
-  // ── Section 1: Pemohon / Plaintif ──
   y = printSection(doc, "BUTIR PERIBADI PEMOHON / PLAINTIF", {
     nama: data.nama_pemohon,
     kp: data.kp_pemohon,
@@ -172,10 +128,8 @@ export function generateButirPDF(data: ButirData): void {
     alamat_peguam: data.alamat_peguam_pemohon || "",
   }, y);
 
-  // Gap between sections — like original PDF
-  y += LINE_H * 2;
+  y += ROW_H * 2;
 
-  // ── Section 2: Responden / Defendan ──
   y = printSection(doc, "BUTIR-BUTIR PERIBADI RESPONDEN / DEFENDAN", {
     nama: data.nama_responden,
     kp: data.kp_responden,

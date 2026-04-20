@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { cors } from "hono/cors";
 import { drizzle } from "drizzle-orm/d1";
-import { borangMs2, butirPeribadi, borangMs2Saman } from "./database/schema";
+import { borangMs2, butirPeribadi, borangMs2Saman, borangAdlitem } from "./database/schema";
 import { eq, desc } from "drizzle-orm";
 
 type Bindings = { DB: D1Database };
@@ -155,6 +155,54 @@ app.delete('/ms2/:id', async (c) => {
   const id = parseInt(c.req.param('id'));
   if (isNaN(id)) return c.json({ error: 'Invalid ID' }, 400);
   await drizzle(c.env.DB).delete(borangMs2Saman).where(eq(borangMs2Saman.id, id));
+  return c.json({ success: true });
+});
+
+// ── Borang Ad Litem ───────────────────────────────────────
+app.get('/adlitem', async (c) => {
+  const db = drizzle(c.env.DB);
+  return c.json(await db.select().from(borangAdlitem).orderBy(desc(borangAdlitem.created_at)));
+});
+app.get('/adlitem/:id', async (c) => {
+  const id = parseInt(c.req.param('id'));
+  if (isNaN(id)) return c.json({ error: 'Invalid ID' }, 400);
+  const db = drizzle(c.env.DB);
+  const r = await db.select().from(borangAdlitem).where(eq(borangAdlitem.id, id)).limit(1);
+  if (!r.length) return c.json({ error: 'Not found' }, 404);
+  return c.json(r[0]);
+});
+app.post('/adlitem', async (c) => {
+  const b = await c.req.json();
+  if (!b.nama_pemohon || !b.kp_pemohon || !b.alamat_pemohon || !b.bilangan_anak || !b.senarai_anak) {
+    return c.json({ error: 'Medan wajib tidak lengkap' }, 400);
+  }
+  const db = drizzle(c.env.DB);
+  const r = await db.insert(borangAdlitem).values({
+    kes_no: b.kes_no || '',
+    nama_pemohon: String(b.nama_pemohon).toUpperCase(),
+    kp_pemohon: b.kp_pemohon,
+    alamat_pemohon: b.alamat_pemohon,
+    bilangan_anak: b.bilangan_anak,
+    senarai_anak: typeof b.senarai_anak === 'string' ? b.senarai_anak : JSON.stringify(b.senarai_anak),
+    tarikh_nikah: b.tarikh_nikah || '',
+    tarikh_cerai: b.tarikh_cerai || '',
+    tempat_cerai: b.tempat_cerai || '',
+    status: 'Baru',
+  }).returning();
+  return c.json(r[0], 201);
+});
+app.patch('/adlitem/:id', async (c) => {
+  const id = parseInt(c.req.param('id'));
+  if (isNaN(id)) return c.json({ error: 'Invalid ID' }, 400);
+  const db = drizzle(c.env.DB);
+  const r = await db.update(borangAdlitem).set(await c.req.json()).where(eq(borangAdlitem.id, id)).returning();
+  if (!r.length) return c.json({ error: 'Not found' }, 404);
+  return c.json(r[0]);
+});
+app.delete('/adlitem/:id', async (c) => {
+  const id = parseInt(c.req.param('id'));
+  if (isNaN(id)) return c.json({ error: 'Invalid ID' }, 400);
+  await drizzle(c.env.DB).delete(borangAdlitem).where(eq(borangAdlitem.id, id));
   return c.json({ success: true });
 });
 

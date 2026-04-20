@@ -11,11 +11,14 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     { href: "/rekod", label: "Rekod MS 3" },
     { href: "/borang-butir", label: "Butir Peribadi" },
     { href: "/rekod-butir", label: "Rekod Butir" },
+    { href: "/borang-adlitem", label: "Ad Litem" },
+    { href: "/rekod-adlitem", label: "Rekod Ad Litem" },
   ];
 
   const isActive = (href: string) => {
     if (href === "/rekod-ms2" && location.startsWith("/pratonton-ms2")) return true;
     if (href === "/rekod-butir" && location.startsWith("/pratonton-butir")) return true;
+    if (href === "/rekod-adlitem" && location.startsWith("/pratonton-adlitem")) return true;
     if (href === "/rekod" && location.startsWith("/pratonton/")) return true;
     return location === href;
   };
